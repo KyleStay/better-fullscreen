@@ -243,6 +243,26 @@ test("Escape restoration arriving before the enter reply does not leave stale fu
   assert.equal(app.target.style.getPropertyValue("position"),"relative");
 });
 
+test("a rejected entry leaves the active embedded player and page layout intact",async()=>{
+  const app=setup({autoReply:false});await settle();
+  const frame=app.document.createElement("iframe");
+  frame.setAttribute("data-better-fullscreen-frame","test-token");
+  app.document.body.append(frame);
+  app.document.querySelector=selector=>selector.startsWith("iframe[")?frame:null;
+  app.emit({action:"session",session:{token:"test-token"}});
+  app.emit({action:"expand-frame",token:"test-token"});
+  await settle();
+  const request=app.target.requestFullscreen();
+  const rejected=assert.rejects(request,{name:"InvalidStateError"});
+  await settle();const enter=app.messages.find(m=>m.action==="enter");
+  assert.equal(app.document.fullscreenElement,frame);
+  app.emit({action:"reply",id:enter.id,ok:false,error:"A different player is already in fullscreen."});
+  await rejected;
+  assert.equal(app.document.fullscreenElement,frame);
+  assert.equal(app.target.getAttribute("data-better-fullscreen-target"),null);
+  assert.equal(app.target.style.getPropertyValue("position"),"relative");
+  assert.equal(app.nativeCalls(),0);
+});
 test("session failure rolls layout back and tries native fullscreen while gesture remains",async()=>{
   const app=setup({autoReply:false});await settle();
   const promise=app.target.requestFullscreen();await settle();const enter=app.messages.find(m=>m.action==="enter");

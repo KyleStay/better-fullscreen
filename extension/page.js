@@ -215,24 +215,21 @@
     if (opening) throw new DOMException("A media view is already opening.", "InvalidStateError");
     opening = true;
     const target = this;
-    expand(target, null);
     try {
       const result = await request("enter");
       // Escape can complete while the enter reply is still in flight.
-      if (!active) return;
-      session = {token: result.token};
-      if (active) active.token = result.token;
+      if (!session || session.token !== result.token) return;
+      if (!target.isConnected) {
+        await request("exit");
+        return;
+      }
+      expand(target, result.token);
       signal(target);
       window.dispatchEvent(new Event("resize"));
       post({action: "expand-parent", token: result.token});
     } catch (error) {
       if (retired) throw error;
-      // Retain the player and return controls if a session is still active after a failure.
-      if (session && active) {
-        signal(target);
-        throw new DOMException(error.message, "InvalidStateError");
-      }
-      collapse();
+      if (session) throw new DOMException(error.message, "InvalidStateError");
       if (navigator.userActivation.isActive) {
         try { return await nativeRequest.call(target, options); } catch { /* Offer a fresh click below. */ }
       }
@@ -242,7 +239,7 @@
   }
 
   function exit() {
-    if (active || session) return request("exit");
+    if (opening || active || session) return request("exit");
     return nativeExit.call(this);
   }
 
