@@ -10,6 +10,7 @@
   let superseded = false;
   let settings = {enabled: false};
   let session = null;
+  let enteredToken;
   let overlay;
   let controls;
   let hideControlsTimer;
@@ -61,6 +62,7 @@
         if (frame.getAttribute("data-better-fullscreen-frame") === session.token) frame.removeAttribute("data-better-fullscreen-frame");
       }
     }
+    if (next?.token !== session?.token) enteredToken = null;
     session = next;
     emit({action: "session", session: session && {token: session.token}});
     if (!session) {
@@ -185,9 +187,10 @@
         if (iframe.getAttribute("data-better-fullscreen-frame") === session.token) showControls();
         return;
       }
+      if (!session.frameProof || data.proof !== session.frameProof) return;
       iframe.setAttribute("data-better-fullscreen-frame", session.token);
       emit({action: "expand-frame", token: session.token});
-      if (window !== window.top) window.parent.postMessage({channel: FRAME, token: session.token}, "*");
+      if (window !== window.top) window.parent.postMessage({channel: FRAME, token: session.token, proof: session.frameProof}, "*");
       return;
     }
     if (event.source !== window || data.channel !== PAGE) return;
@@ -208,8 +211,8 @@
       return;
     }
     if (data.action === "expand-parent") {
-      if (session && data.token === session.token && window !== window.top) {
-        window.parent.postMessage({channel: FRAME, token: session.token}, "*");
+      if (session?.frameProof && data.token === session.token && data.token === enteredToken && window !== window.top) {
+        window.parent.postMessage({channel: FRAME, token: session.token, proof: session.frameProof}, "*");
       }
       return;
     }
@@ -220,6 +223,7 @@
     }
     try {
       const result = await send({type: data.action});
+      if (data.action === "enter" && result.ok) enteredToken = result.token;
       emit({action: "reply", id: data.id, ...result});
     } catch (error) {
       emit({action: "reply", id: data.id, ok: false, error: error.message});

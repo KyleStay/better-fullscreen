@@ -62,6 +62,15 @@ test("concurrent enter and Escape requests share a single session and exit clean
   await Promise.all([app.handle({type:"exit"},app.sender),app.handle({type:"exit"},app.sender)]);
   assert.equal(app.storage.session["media:2"],undefined);
 });
+test("the active fullscreen session belongs to its initiating document",async()=>{
+  const app=setup();
+  const entered=await app.handle({type:"enter"},app.sender);
+  assert.deepEqual(Object.keys(entered),["token"]);
+  assert.equal(typeof app.storage.session["media:2"].frameProof,"string");
+  const otherDocument={...app.sender,frameId:1,documentId:"doc-2"};
+  await assert.rejects(app.handle({type:"enter"},otherDocument),/different player/);
+  assert.equal((await app.handle({type:"enter"},app.sender)).token,entered.token);
+});
 test("page messages cannot modify preferences or act on another tab",async()=>{
   const app=setup();app.storage.local.disabledSites=["youtube.com"];
   await assert.rejects(app.handle({type:"enter",tabId:123},app.sender),/disabled/);

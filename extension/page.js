@@ -13,7 +13,7 @@
   }
   previous?.retire();
   if (previous?.build === "release") {
-    // Chrome can unload the release bridge before it removes its toolbar.
+    // Remove the previous toolbar even if its bridge has already stopped.
     const toolbar = document.querySelector("[data-better-fullscreen-control]");
     if (toolbar) {
       toolbar.remove();
@@ -29,6 +29,7 @@
   let active = null;
   let session = null;
   let opening = false;
+  let retired = false;
   const pending = new Map();
   const restore = [];
 
@@ -225,6 +226,7 @@
       window.dispatchEvent(new Event("resize"));
       post({action: "expand-parent", token: result.token});
     } catch (error) {
+      if (retired) throw error;
       // Retain the player and return controls if a session is still active after a failure.
       if (session && active) {
         signal(target);
@@ -302,7 +304,11 @@
     }
   }
   window[hook] = {build: BUILD, retire() {
+    retired = true;
     window.removeEventListener("message", onMessage);
+    const error = new DOMException("Fullscreen ownership changed.", "AbortError");
+    for (const {reject} of pending.values()) reject(error);
+    pending.clear();
     enabled = false;
     session = null;
     collapse();

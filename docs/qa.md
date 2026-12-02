@@ -2,7 +2,7 @@
 
 ## Current candidate 0.3.4
 
-All 42 local tests pass. They cover platform-independent site settings, dev priority in both script load orders, release fallback, unchanged tab/window identity, session recovery, reversible player styles, native controls, the controls' idle timeout, activity relayed from embedded players, and rejection of stale captures. These tests simulate browser APIs and DOM objects.
+All 45 local tests pass. They cover platform-independent site settings, dev priority in both script load orders, release fallback, unchanged tab/window identity, session recovery, reversible player styles, native controls, the controls' idle timeout, activity relayed from embedded players, and rejection of stale captures. These tests simulate browser APIs and DOM objects.
 
 The fullscreen control changes still need a live Chrome check. The sandbox denied the fixture's loopback port, and automatic review declined the retry.
 

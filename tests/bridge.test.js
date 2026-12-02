@@ -31,7 +31,7 @@ function setup({top=false,nativeFails=false,build="dev",claim=true,parent={postM
   const pageMessage = (data, from=window) => dispatch("message",{source:from,data:{channel:`better-fullscreen:${build}:page`,...data}});
   if (claim) pageMessage({action:"claim"});
   const controls=()=>document.documentElement.children.at(-1).shadow.children.at(-1);
-  return {window,document,navigator,requests,emitted,order,timers,activate:playerSite=>onMessage({type:"session",session:{token:"token",playerSite}}),deactivate:()=>onMessage({type:"session",session:null}),isSuperseded:()=>onMessage({type:"superseded"},null,value=>value),pageMessage,dispatch,controls,buttons:()=>controls().children.filter(e=>e.listeners.has('click'))};
+  return {window,document,navigator,requests,emitted,order,timers,activate:playerSite=>onMessage({type:"session",session:{token:"token",playerSite,frameProof:"frame-proof"}}),deactivate:()=>onMessage({type:"session",session:null}),isSuperseded:()=>onMessage({type:"superseded"},null,value=>value),pageMessage,dispatch,controls,buttons:()=>controls().children.filter(e=>e.listeners.has('click'))};
 }
 test("controls become idle after three seconds and trusted input restarts the timer",async()=>{
   const app=setup({top:true});await settle();app.activate();
@@ -88,6 +88,27 @@ test("only activity from the expanded iframe wakes the parent toolbar with its p
   assert.equal(app.controls().getAttribute("data-idle"),undefined);
   assert.equal(app.timers.size,1);
   assert.equal(app.timers.values().next().value.delay,2000);
+});
+test("frame expansion requires authorization from the initiating document",async()=>{
+  const app=setup({top:true});
+  const messages=[];
+  const child=setup({parent:{postMessage:data=>messages.push(data)}});
+  await settle();app.activate();child.activate();
+  const frame=app.document.createElement("iframe");
+  frame.contentWindow=child.window;
+  app.document.querySelectorAll=()=>[frame];
+  child.pageMessage({action:"expand-parent",token:"token"});
+  assert.deepEqual(messages,[]);
+  child.pageMessage({action:"enter",id:"entry"});
+  await settle();
+  child.pageMessage({action:"expand-parent",token:"token"});
+  assert.equal(messages.length,1);
+  const [data]=messages;
+  app.dispatch("message",{source:child.window,data:{...data,proof:undefined}});
+  assert.equal(frame.getAttribute("data-better-fullscreen-frame"),undefined);
+  app.dispatch("message",{source:child.window,data});
+  assert.equal(frame.getAttribute("data-better-fullscreen-frame"),"token");
+  assert.ok(child.emitted.every(message=>!message.session?.frameProof));
 });
 test("Escape in an embedded player is captured before site handlers and requests return",async()=>{
   const app=setup();await settle();app.activate();let swallowed=false;

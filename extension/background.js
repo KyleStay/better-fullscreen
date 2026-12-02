@@ -31,17 +31,22 @@ async function exit(id) {
   return {};
 }
 
-async function enter(id, playerUrl) {
+async function enter(id, sender) {
   if (await devIsActive()) throw new Error("Better Fullscreen Dev is active.");
   const tab = await chrome.tabs.get(id);
   if (!tab.active || !(await config(tab)).enabled) throw new Error("Fullscreen replacement is disabled on this site.");
   const existing = await readSession(id);
-  if (existing) return {token: existing.token};
-  const hostname = siteKey(playerUrl) || "";
+  if (existing) {
+    if (existing.documentId && existing.documentId !== sender.documentId) {
+      throw new Error("A different player is already in fullscreen.");
+    }
+    return {token: existing.token};
+  }
+  const hostname = siteKey(sender.url) || "";
   let playerSite = null;
   if (/(^|\.)youtube(?:-nocookie)?\.com$/.test(hostname)) playerSite = "youtube";
   if (/(^|\.)vimeo\.com$/.test(hostname)) playerSite = "vimeo";
-  const session = {token: crypto.randomUUID(), playerSite};
+  const session = {token: crypto.randomUUID(), playerSite, documentId: sender.documentId, frameProof: crypto.randomUUID()};
   await chrome.storage.session.set({[key(id)]: session});
   await broadcast(id, {type: "session", session});
   return {token: session.token};
@@ -55,7 +60,7 @@ async function handle(message, sender) {
       if (await devIsActive()) return {enabled: false, session: null};
       return {...await config(await chrome.tabs.get(id)), session: await readSession(id) || null};
     }
-    if (message.type === "enter") return serialized(id, () => enter(id, sender.url));
+    if (message.type === "enter") return serialized(id, () => enter(id, sender));
     if (message.type === "exit") return serialized(id, () => exit(id));
     throw new Error("Unknown page request.");
   }

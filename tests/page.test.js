@@ -147,6 +147,18 @@ test("dev restores an active production view and removes its remaining toolbar",
   assert.equal(toolbar.isConnected,false);
 });
 
+test("Dev takeover aborts a pending Production request without re-entering native fullscreen",async()=>{
+  const app=setup({firstBuild:"release",autoReply:false});await settle();
+  const request=app.target.requestFullscreen();
+  const cancelled=assert.rejects(request,{name:"AbortError"});
+  await settle();
+  app.load("dev");
+  await cancelled;
+  assert.equal(app.nativeCalls(),0);
+  assert.equal(app.document.fullscreenElement,null);
+  assert.equal(app.target.getAttribute("data-better-fullscreen-target"),null);
+});
+
 test("media request fills the viewport, exposes fullscreen state, then restores layout",async()=>{
   const app=setup();await settle();await app.target.requestFullscreen();
   assert.equal(app.nativeCalls(),0);assert.equal(app.document.fullscreenElement,app.target);
