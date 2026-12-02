@@ -1,6 +1,6 @@
 {
-  "started": "2026-11-18T17:21:30.199Z",
-  "finished": "2026-11-18T17:21:44.066Z",
+  "started": "2026-11-20T13:09:35.812Z",
+  "finished": "2026-11-20T13:09:51.749Z",
   "browser": "Chrome/153.0.8010.12",
   "checks": [
     "live player fills current viewport without moving/resizing the window or creating tabs",
@@ -20,37 +20,37 @@
     "profiles": 0
   },
   "storeCapture": {
-    "version": "0.3.0",
+    "version": "0.3.1",
     "sourceFiles": {
-      "manifest.json": "503d3966e7cebcaae4fd5c899cb6155415d36b3902fa961e381a9e2d2b0d58a1",
-      "background.js": "707a9d9978513c56752e847dafbe9ea37bd1bb3a2c03f1f6eb91e827e3766090",
+      "background.js": "5ddbc8a2249913783c4f958f485ea749905afac2a90ff46115e066c9857ab8aa",
+      "bridge.js": "304d7b7d48804086d0dc5aabcf73b92ef31b08b803cff2e93a379d93a32e3a10",
+      "manifest.json": "e12de6858f635cf49159e7cc54cd51bc5083c4169a86744b1a7b95264d0e5556",
+      "page.js": "0a1aaaa38bff4226dddd6066f18f565f0e64a733507723eededa58ea2aa62f47",
       "policy.js": "7a5e0df7896fd771ca5b66c2a1af217b1551716378ad31c8266d60341b59d78e",
-      "bridge.js": "6423e2d797f01dc62339cc8c75434a1359a3af1631526d6c2b91845dedd7f856",
-      "page.js": "a5e4bd7d0fe613ca78d115cd1f03bbca9f28075ca8b276817b8ed367b937d81d",
       "popup.html": "f09b45a3f2fd891bd5ef0d2b15af1e934c2545101e7e28aeb1c1fb7909ba3a9e",
-      "popup.js": "3a0ce1bf049b09981a3d7c8963c6231e83832fa603d3d40e64fc4e45d438df36",
-      "ui.css": "774a300f86f8bd137ddafc8adbb5a6dd065d7f691a3f906636f609c547db9f72",
+      "popup.js": "baa8b4a58e4d74de32056130c6f5472c14b78f635d6c64f4e4f259b05753bb42",
       "privacy.html": "d222fb745005ccce99f57abe51f977a70991cbd7c6c4851d6f4324a4ac5c199d",
-      "icons/16.png": "2123ca30e08437f832e8496ea05e20d02514ed76feb7c978fde3fa8fed4bc658",
-      "icons/32.png": "498e8bde53df8e4197b9d2ae7cf3190f055ef84c2bfc272e8c6916a822a4bb14",
-      "icons/48.png": "784a66ba5a79f79440c051cb987b694490afd303d33307ca50ce0daa1c565d1e",
-      "icons/128.png": "97e8f2a8dafaed0826a26364feb25c26e9bda06777d691efe79a491c7edc2e25"
+      "ui.css": "774a300f86f8bd137ddafc8adbb5a6dd065d7f691a3f906636f609c547db9f72",
+      "icons/128.png": "0af44da5ab11c69d44f0a339459c2f4814208c095ed312aee6780e1158e80f7e",
+      "icons/16.png": "3999dca833dcf0ee3e1c5991ef7eda122e747e79f91c2d5ce5c7a270238b2339",
+      "icons/32.png": "ba3a603ea1ca106916aa132338c0aad29e5d271b92f55880928fd3dfec4b1110",
+      "icons/48.png": "117fa60ca025681d5e768b38a4ca39c1e9ce385e69ff2696be5aa23398315a3b"
     },
     "screenshots": [
       {
         "name": "01-viewport.png",
         "label": "Actual media view in the current tab",
-        "sha256": "477df47384cb3929bab32e250a8f392ca19b0c8bbd6cfc4fc6a8f2a83ee13e37"
+        "sha256": "d7c8c9abb21dee40e8159dda78ed677bdeb238830a6f5be6c6cdcea0c5ecc370"
       },
       {
         "name": "02-native-fullscreen.png",
         "label": "Actual native fullscreen with inward-corners control",
-        "sha256": "3d01e2f9882a1704026486200cc6819f890bc1f663963bc9362408ee51a72bb0"
+        "sha256": "5c7b14b16ac6b2ba72d2bf43d7be86e31e686135eee5fda40a1835440e87041f"
       },
       {
         "name": "03-return-to-page.png",
         "label": "Actual page after Escape restores the layout",
-        "sha256": "c7bc8f8cfd621329178774677768d0bf1589dd96a96ca78a9345552989e0aac9"
+        "sha256": "d7239c90c44ea2fabdb3a606ef33166f3607155f7748e27e836b215ffe12ce7c"
       }
     ],
     "originalContent": true,

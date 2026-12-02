@@ -1,15 +1,40 @@
 (() => {
-  const PAGE = "better-fullscreen:page";
-  const EXTENSION = "better-fullscreen:extension";
-  const FRAME = "better-fullscreen:frame";
+  const BUILD = "dev";
+  const bridge = Symbol.for(`better-fullscreen:${BUILD}:bridge`);
+  if (globalThis[bridge]) return;
+  globalThis[bridge] = true;
+  const PAGE = `better-fullscreen:${BUILD}:page`;
+  const EXTENSION = `better-fullscreen:${BUILD}:extension`;
+  const FRAME = `better-fullscreen:${BUILD}:frame`;
+  let selected = false;
+  let superseded = false;
   let settings = {enabled: false};
   let session = null;
   let overlay;
+  let controls;
+  let hideControlsTimer;
+  let lastFrameActivity = -Infinity;
   let status;
   let nativeButton;
   let returning = false;
   const send = message => chrome.runtime.sendMessage(message);
   const emit = data => window.postMessage({channel: EXTENSION, ...data}, "*");
+
+  function showControls() {
+    if (!session) return;
+    if (window !== window.top) {
+      const now = performance.now();
+      if (now - lastFrameActivity < 100) return;
+      lastFrameActivity = now;
+      window.parent.postMessage({channel: FRAME, token: session.token, action: "activity"}, "*");
+      return;
+    }
+    if (!controls) return;
+    controls.removeAttribute("data-idle");
+    clearTimeout(hideControlsTimer);
+    const idleDelay = session.playerSite === "vimeo" ? 2000 : 3000;
+    hideControlsTimer = setTimeout(() => controls.setAttribute("data-idle", ""), idleDelay);
+  }
 
   function setIcon(button, icon, label) {
     const paths = {
@@ -37,10 +62,12 @@
       }
     }
     session = next;
-    emit({action: "session", session});
+    emit({action: "session", session: session && {token: session.token}});
     if (!session) {
+      clearTimeout(hideControlsTimer);
       overlay?.remove();
       overlay = null;
+      controls = null;
       nativeButton = null;
       returning = false;
       return;
@@ -52,10 +79,18 @@
     }
     overlay = document.createElement("div");
     overlay.setAttribute("data-better-fullscreen-control", "");
-    overlay.style.cssText = "all:initial!important;position:fixed!important;top:12px!important;right:12px!important;z-index:2147483647!important;visibility:visible!important;display:block!important";
+    overlay.style.cssText = "all:initial!important;position:fixed!important;top:12px!important;right:12px!important;z-index:2147483647!important;visibility:visible!important;display:block!important;pointer-events:none!important";
     const root = overlay.attachShadow({mode: "closed"});
     const style = document.createElement("style");
-    style.textContent = "button{display:inline-grid;place-items:center;vertical-align:top;width:44px;height:44px;cursor:pointer;border:1px solid #ffffff60;border-radius:8px;background:#17171ee8;color:white;padding:0;box-shadow:0 2px 10px #0004}button+button{margin-left:8px}button:focus-visible{outline:3px solid #84c9ff;outline-offset:2px}button:hover{background:#34343f}svg{pointer-events:none}p{font:13px system-ui;max-width:320px;background:#17171e;color:white;padding:10px;border-radius:8px}p:empty{display:none}";
+    style.textContent = `
+      div{opacity:1;pointer-events:auto;transition:opacity var(--fade-in, 180ms ease)}
+      div[data-player-site="youtube"]{--fade-in:250ms cubic-bezier(0,0,.2,1);--fade-out:100ms cubic-bezier(.4,0,1,1)}
+      div[data-player-site="vimeo"]{--fade-in:250ms ease-out;--fade-out:250ms ease-out}
+      div[data-idle]:where(:not(:has(button:focus-visible, p:not(:empty)))){opacity:0;pointer-events:none;transition:opacity var(--fade-out, 180ms ease)}
+      @media (hover:hover){div[data-idle]:hover{opacity:1;pointer-events:auto;transition:opacity var(--fade-in, 180ms ease)}}
+      @media (prefers-reduced-motion:reduce){div{transition:none!important}}
+      button{display:inline-grid;place-items:center;vertical-align:top;width:44px;height:44px;cursor:pointer;border:1px solid #ffffff60;border-radius:8px;background:#17171ee8;color:white;padding:0;box-shadow:0 2px 10px #0004}button+button{margin-left:8px}button:focus-visible{outline:3px solid #84c9ff;outline-offset:2px}button:hover{background:#34343f}svg{pointer-events:none}p{font:13px system-ui;max-width:320px;background:#17171e;color:white;padding:10px;border-radius:8px}p:empty{display:none}
+    `;
     nativeButton = document.createElement("button");
     nativeButton.type = "button";
     setIcon(nativeButton, "expand", "Native fullscreen");
@@ -76,8 +111,18 @@
     button.addEventListener("click", returnToPage);
     status = document.createElement("p");
     status.setAttribute("role", "status");
-    root.append(style, nativeButton, button, status);
+    controls = document.createElement("div");
+    if (session.playerSite) controls.setAttribute("data-player-site", session.playerSite);
+    controls.append(nativeButton, button, status);
+    root.append(style, controls);
     document.documentElement.append(overlay);
+    showControls();
+  }
+
+  for (const type of ["pointermove", "pointerdown", "wheel", "keydown"]) {
+    window.addEventListener(type, event => {
+      if (event.isTrusted) showControls();
+    }, {capture: true, passive: true});
   }
 
   async function returnToPage() {
@@ -101,20 +146,25 @@
   }, true);
 
   document.addEventListener("fullscreenchange", () => {
-    if (nativeButton) setIcon(nativeButton, document.fullscreenElement ? "shrink" : "expand", document.fullscreenElement ? "Exit native fullscreen" : "Native fullscreen");
+    if (!nativeButton) return;
+    setIcon(nativeButton, document.fullscreenElement ? "shrink" : "expand", document.fullscreenElement ? "Exit native fullscreen" : "Native fullscreen");
+    showControls();
   });
 
   async function loadConfig() {
+    if (!selected) return;
     try {
       const result = await send({type: "config"});
-      if (!result.ok) return;
+      if (!selected || !result.ok) return;
       settings = result;
       emit({action: "config", enabled: settings.enabled});
       showSession(result.session);
     } catch { /* Reloading the extension invalidates existing content scripts. */ }
   }
 
-  chrome.runtime.onMessage.addListener(message => {
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (message.type === "superseded") return reply(superseded);
+    if (!selected) return;
     if (message.type === "session") showSession(message.session);
     if (message.type === "config") {
       settings = message;
@@ -131,12 +181,28 @@
     if (data.channel === FRAME && session && data.token === session.token && event.source !== window) {
       const iframe = [...document.querySelectorAll("iframe,frame")].find(frame => frame.contentWindow === event.source);
       if (!iframe) return;
+      if (data.action === "activity") {
+        if (iframe.getAttribute("data-better-fullscreen-frame") === session.token) showControls();
+        return;
+      }
       iframe.setAttribute("data-better-fullscreen-frame", session.token);
       emit({action: "expand-frame", token: session.token});
       if (window !== window.top) window.parent.postMessage({channel: FRAME, token: session.token}, "*");
       return;
     }
     if (event.source !== window || data.channel !== PAGE) return;
+    if (data.action === "superseded") {
+      superseded = true;
+      selected = false;
+      showSession(null);
+      return;
+    }
+    if (data.action === "claim" && !superseded && !selected) {
+      selected = true;
+      loadConfig();
+      return;
+    }
+    if (!selected) return;
     if (data.action === "ready") {
       emit({action: "config", enabled: settings.enabled});
       return;
@@ -160,5 +226,5 @@
     }
   });
 
-  loadConfig();
+  emit({action: "bridge-ready"});
 })();

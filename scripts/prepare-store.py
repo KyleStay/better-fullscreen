@@ -18,7 +18,7 @@ def png_size(path):
     return struct.unpack(">II", data[16:24])
 
 
-def screenshot_problems(root, manifest):
+def screenshot_problems(root, manifest, archive):
     folder = root / "store/screenshots"
     receipt = folder / "capture.json"
     if not receipt.is_file():
@@ -32,12 +32,12 @@ def screenshot_problems(root, manifest):
             raise ValueError("Capture cleanup is unverified")
         if capture["version"] != manifest["version"]:
             raise ValueError("Capture version differs from the package")
-        required = {"manifest.json", "background.js", "policy.js", "bridge.js", "page.js", "popup.html", "popup.js", "ui.css", "privacy.html", "icons/16.png", "icons/32.png", "icons/48.png", "icons/128.png"}
-        if set(capture["sourceFiles"]) != required:
-            raise ValueError("Capture source inventory is incomplete")
-        for name, digest in capture["sourceFiles"].items():
-            if hashlib.sha256((root / "extension" / name).read_bytes()).hexdigest() != digest:
-                raise ValueError(f"Screenshot source changed: {name}")
+        with zipfile.ZipFile(archive) as package:
+            if set(capture["sourceFiles"]) != set(package.namelist()):
+                raise ValueError("Capture source inventory differs from the package")
+            for name, digest in capture["sourceFiles"].items():
+                if hashlib.sha256(package.read(name)).hexdigest() != digest:
+                    raise ValueError(f"Screenshot package source changed: {name}")
         shots = capture["screenshots"]
         if not 1 <= len(shots) <= 5:
             raise ValueError("One to five screenshots are required")
@@ -56,7 +56,9 @@ def screenshot_problems(root, manifest):
 
 
 def main():
-    subprocess.run([sys.executable, str(ROOT / "scripts/package.py")], check=True)
+    package = subprocess.run([sys.executable, str(ROOT / "scripts/package.py")])
+    if package.returncode:
+        return package.returncode
     manifest = json.loads((ROOT / "extension/manifest.json").read_text())
     listing = json.loads((ROOT / "store/listing.json").read_text())
     assert 0 < len(manifest["description"]) <= 132
@@ -74,7 +76,7 @@ def main():
         source = ROOT / "store/assets" / name
         assert png_size(source) == size, name
         shutil.copyfile(source, kit / "assets" / name)
-    problems, shots = screenshot_problems(ROOT, manifest)
+    problems, shots = screenshot_problems(ROOT, manifest, archive)
     if shots:
         (kit / "screenshots").mkdir(exist_ok=True)
         for shot in shots:
@@ -85,6 +87,8 @@ def main():
     bundle = ROOT / "artifacts/better-fullscreen-chrome-web-store-kit.zip"
     with zipfile.ZipFile(bundle, "w", zipfile.ZIP_DEFLATED) as output:
         for path in sorted(p for p in kit.rglob("*") if p.is_file()):
+            if path.parent == kit and path.suffix == ".zip" and path.name != archive.name:
+                continue
             output.write(path, path.relative_to(kit))
     print(f"Submission kit: {kit}")
     print(f"Download bundle: {bundle}")

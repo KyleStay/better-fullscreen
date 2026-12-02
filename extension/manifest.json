@@ -1,14 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "Better Fullscreen",
-  "version": "0.3.0",
+  "name": "Better Fullscreen Dev",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApu03236ZYrdpQjn/9uQmBJ1/tOEPZ1N2FrFvtfhJ86d/zlQ7kygVAYG6UiZciWeKdlfZ6abtbzGBjvFSkvwyZkXaH/lPnZ2ikzt28oZWR8vZixsqxKr4EDn6aocNiYw0iC3UnTOpVDgpMxWnJ0J2G7Gzt5pvJ6btISPo6rNw/7RE+sQCKCnrwBUDrsvsriN9xl0oxduPuPUYf/XTD4+yiAhn37tVgyrYe5iO3R1xLWR2SQJ8vl5vUrYBT566ZbAlHQ9iJVmX08qzU0Ifd0dpru30Xnr1si26wx8gjOlxJgaFWlp8wCCLuz6hdCRorA7alek/q2nnRoSXvZqiRoukvwIDAQAB",
+  "version": "0.3.4",
   "description": "Fill your current tab with video, with a button for native fullscreen. Press Escape to return to the page.",
   "minimum_chrome_version": "119",
   "homepage_url": "https://github.com/KyleStay/better-fullscreen#readme",
-  "permissions": ["storage"],
+  "permissions": ["storage", "scripting"],
   "host_permissions": ["http://*/*", "https://*/*"],
-  "background": {"service_worker": "background.js", "type": "module"},
-  "action": {"default_popup": "popup.html", "default_title": "Better Fullscreen"},
+  "background": {"service_worker": "dev-background.js", "type": "module"},
+  "externally_connectable": {"ids": ["kafmeofjcelaphbnbcemcilfhkcigbmd"]},
+  "action": {"default_popup": "popup.html", "default_title": "Better Fullscreen Dev", "default_icon": {"16": "icons/toolbar-16.png", "24": "icons/toolbar-24.png", "32": "icons/toolbar-32.png"}},
   "icons": {"16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png"},
   "content_scripts": [
     {
