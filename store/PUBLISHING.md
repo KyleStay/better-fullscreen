@@ -2,13 +2,13 @@
 
 ## Current direction
 
-Prepare the first Chrome Web Store release of **Better Fullscreen 0.3.0**, for **Chrome 119 or newer on macOS**. This guide was checked against the source and official Chrome documentation on **2026-11-18**.
+Prepare **Better Fullscreen 0.3.4** as an update for **desktop Chrome 119 or newer**.
 
-No public store listing, publisher display name or store item ID is recorded yet. Use the existing developer account. If an item already exists in that account, record its public URL and verify its identity before uploading a replacement; do not create a duplicate. No private signing key is needed for this first-publication ZIP.
+The public listing showed **Better Fullscreen 0.3.1**, offered by **staytechco**, on 2026-11-20. [Chrome Web Store listing](https://chromewebstore.google.com/detail/better-fullscreen/kafmeofjcelaphbnbcemcilfhkcigbmd)
 
-**Genuine screenshots and the local Chrome checks now pass.** On 2026-11-18, Chrome for Testing 153.0.8010.12 on macOS 26.7.1 passed all 11 fixture observations, including native fullscreen, Escape, player-style restoration and cross-origin embeds. Three 1280×800 captures and their source/image hashes are in `store/screenshots/`. See [QA](../docs/qa.md).
+The earlier 0.3.0 release's public CRX3 manifest matched the product name, version, and project homepage. Its developer signature and public key matched item ID `kafmeofjcelaphbnbcemcilfhkcigbmd`. The public key SHA-256 is `a05c4e5924b0f71d124c28b57a2861c3e91888547b1c9a03e88633ef958a3530`.
 
-Store submission still requires the final source to be merged, priority-site checks, public URL verification and dashboard review. This task has not uploaded, submitted or published a store item.
+The 0.3.4 update passed local tests. It still needs live Chrome verification, refreshed captures, priority-site checks, and dashboard review. [QA](../docs/qa.md)
 
 ## 1. Validate the release source
 
@@ -19,13 +19,16 @@ cd '/Users/kyle/Documents/ChatGPT/Better fullscreen'
 git switch main
 git pull --ff-only
 npm test
-npm run test:browser
+RELEASE_BUILD=1 npm run test:browser
+npm run store:capture
 npm run store:prepare
 ```
 
 Run each command only after the preceding check succeeds. `store:prepare` validates the committed captures against all packaged extension files; it deliberately exits with status **2** if screenshots are missing or stale. To refresh screenshots after an extension change, run `npm run store:capture` before `npm run store:prepare`. During review, run these commands from the PR checkout that contains the intended extension source.
 
-Prerequisites: Node.js 22+, Python 3 and the installed isolated Chrome for Testing runner. On another machine, set `CHROME_TEST_RUNNER_DIR` to that runner's scripts directory. There are no npm dependencies or extension build step. Included branding PNGs need no regeneration; `npm run store:assets` additionally requires `rsvg-convert`.
+The packager checks the public Chrome Web Store update feed for this item before writing the release ZIP. It requires a higher version in both `extension/manifest.json` and `package.json`. The release ZIP's provenance records the published version observed at build time. Browser fixtures build offline.
+
+Prerequisites include Node.js 22+, Python 3, curl for release packaging and the isolated Chrome for Testing runner. On another machine, set `CHROME_TEST_RUNNER_DIR` to that runner's scripts directory. There are no npm dependencies or extension build step. Included branding PNGs need no regeneration. `npm run store:assets` additionally requires `rsvg-convert`.
 
 Capture uses an owned disposable testing profile and original project demo content. It exercises the actual extension and writes source/image hashes and cleanup results. Inspect `artifacts/qa/browser-results.json`, `store/screenshots/capture.json`, all captured images, and `artifacts/chrome-web-store/READINESS.json`. Require a successful capture, zero leftover processes/profiles, and `readyToUpload: true`. A guide checkmark does not verify these files.
 
@@ -39,7 +42,7 @@ Before submission, also test YouTube, X/Twitter and Facebook where accessible. R
 
 | Path | Use |
 | --- | --- |
-| `artifacts/better-fullscreen-0.3.0.zip` | Extension package, with `manifest.json` at its root |
+| `artifacts/better-fullscreen-0.3.4.zip` | Extension package, with `manifest.json` at its root |
 | `artifacts/checksums.txt` and `artifacts/manifest.json` | Package SHA-256 and per-file provenance |
 | `artifacts/chrome-web-store/` | Listing kit, package copy and readiness report |
 | `artifacts/better-fullscreen-chrome-web-store-kit.zip` | Transfer bundle; extract it before using its files |
@@ -47,7 +50,7 @@ Before submission, also test YouTube, X/Twitter and Facebook where accessible. R
 Upload **only the extension ZIP** in the kit as the item package. Never upload the listing-kit ZIP as an extension. Match its SHA-256 to `extensionSha256` in `READINESS.json`:
 
 ```sh
-shasum -a 256 artifacts/chrome-web-store/better-fullscreen-0.3.0.zip
+shasum -a 256 artifacts/chrome-web-store/better-fullscreen-0.3.4.zip
 cat artifacts/chrome-web-store/READINESS.json
 ```
 
@@ -55,11 +58,9 @@ If extension files or version change after capture, rerun tests, capture and pre
 
 The ready flag covers package/screenshot consistency. It does not verify hosted review approval, live-site compatibility, public URLs, dashboard declarations or publication. Complete those checks separately.
 
-## 3. Create or open the draft item
+## 3. Open the existing item
 
-Open the [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole) and sign in to the existing publisher account. Confirm its identity. For a genuinely new item, choose **Add new item**, select `better-fullscreen-0.3.0.zip`, then upload. Creating a draft is separate from submitting for review. See Google's [first-publication procedure](https://developer.chrome.com/docs/webstore/publish).
-
-Keep the assigned draft item ID in the release record so the next session opens the same item. Do not register, pay for, or switch to another publisher account for this preparation.
+Open **Better Fullscreen** under **staytechco** and confirm the item ID is `kafmeofjcelaphbnbcemcilfhkcigbmd`. On its **Package** tab, choose **Upload New Package** and select `better-fullscreen-0.3.4.zip` from the verified kit. [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole) · [Google's update procedure](https://developer.chrome.com/docs/webstore/update)
 
 ## 4. Complete the dashboard fields
 
@@ -73,7 +74,7 @@ Use files from the freshly generated `artifacts/chrome-web-store/` directory. Na
 | Language | English |
 | Category | Closest current option to Productivity / Tools |
 | Price / mature content | Free / No |
-| Platform in listing and review notes | Chrome 119+ on macOS; replacement is disabled on other operating systems |
+| Platform in listing and review notes | Desktop Chrome 119 or newer |
 | Homepage | `listing.json` → `homepageUrl` |
 | Support | `listing.json` → `supportUrl` |
 | Privacy policy | `listing.json` → `privacyPolicyUrl` |
@@ -108,7 +109,7 @@ Do not select a blanket “does not collect or use any data” declaration. Do n
 
 ### Distribution
 
-Review the dashboard's visibility and countries explicitly. Use Public for the intended public listing; choose only the intended regions. Record that choice. Chrome on macOS is the supported environment; do not imply that selecting countries restricts the extension to macOS. Confirm any account-verification requirements shown by the dashboard in the existing account.
+Review the dashboard's visibility and countries explicitly. Use Public for the intended public listing; choose only the intended regions. Record that choice. Confirm any account-verification requirements shown by the dashboard in the existing account.
 
 ## 5. Submit and publish
 
@@ -116,7 +117,7 @@ Before **Submit for review**, confirm:
 
 - The intended source is merged, its local tests pass, and the required visible Chrome run and live-site checks are recorded.
 - The exact upload ZIP matches the successful readiness report; screenshot hashes/source and zero-resource cleanup were verified.
-- Genuine screenshots and all listing/privacy/reviewer fields describe that package, including the macOS limitation.
+- Genuine screenshots and all listing, privacy and reviewer fields describe that package.
 - Support and privacy URLs open without authentication; distribution and publisher identity are correct.
 
 Submit through the dashboard only when those conditions hold. Deferred publishing lets you inspect the approved item before making it live; Google currently gives an approved deferred item **30 days** to publish before it returns to draft. Check the actual dashboard status and deadline. A submitted or approved draft is not a live listing. See [submission and deferred publication](https://developer.chrome.com/docs/webstore/publish).

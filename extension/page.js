@@ -1,6 +1,26 @@
 (() => {
-  const PAGE = "better-fullscreen:page";
-  const EXTENSION = "better-fullscreen:extension";
+  const BUILD = "dev";
+  const PAGE = `better-fullscreen:${BUILD}:page`;
+  const EXTENSION = `better-fullscreen:${BUILD}:extension`;
+  const post = data => window.postMessage({channel: PAGE, ...data}, "*");
+  // Both installs share the page's Fullscreen API. Keep one hook around its original descriptors.
+  const hook = Symbol.for("better-fullscreen:fullscreen-hook");
+  const previous = window[hook];
+  if (previous?.build === BUILD) return;
+  if (previous?.build === "dev") {
+    post({action: "superseded"});
+    return;
+  }
+  previous?.retire();
+  if (previous?.build === "release") {
+    // Remove the previous toolbar even if its bridge has already stopped.
+    const toolbar = document.querySelector("[data-better-fullscreen-control]");
+    if (toolbar) {
+      toolbar.remove();
+      if (document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {});
+    }
+  }
+
   const nativeRequest = Element.prototype.requestFullscreen;
   const nativeExit = Document.prototype.exitFullscreen;
   if (!nativeRequest || !nativeExit) return;
@@ -9,8 +29,9 @@
   let active = null;
   let session = null;
   let opening = false;
+  let retired = false;
   const pending = new Map();
-  const post = data => window.postMessage({channel: PAGE, ...data}, "*");
+  const restore = [];
 
   function request(action) {
     return new Promise((resolve, reject) => {
@@ -194,23 +215,21 @@
     if (opening) throw new DOMException("A media view is already opening.", "InvalidStateError");
     opening = true;
     const target = this;
-    expand(target, null);
     try {
       const result = await request("enter");
       // Escape can complete while the enter reply is still in flight.
-      if (!active) return;
-      session = {token: result.token};
-      if (active) active.token = result.token;
+      if (!session || session.token !== result.token) return;
+      if (!target.isConnected) {
+        await request("exit");
+        return;
+      }
+      expand(target, result.token);
       signal(target);
       window.dispatchEvent(new Event("resize"));
       post({action: "expand-parent", token: result.token});
     } catch (error) {
-      // Retain the player and return controls if a session is still active after a failure.
-      if (session && active) {
-        signal(target);
-        throw new DOMException(error.message, "InvalidStateError");
-      }
-      collapse();
+      if (retired) throw error;
+      if (session) throw new DOMException(error.message, "InvalidStateError");
       if (navigator.userActivation.isActive) {
         try { return await nativeRequest.call(target, options); } catch { /* Offer a fresh click below. */ }
       }
@@ -220,14 +239,20 @@
   }
 
   function exit() {
-    if (active || session) return request("exit");
+    if (opening || active || session) return request("exit");
     return nativeExit.call(this);
   }
 
-  function replaceMethod(prototype, name, value) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
-    if (!descriptor || descriptor.configurable) Object.defineProperty(prototype, name, {configurable: true, writable: true, value});
+  function replaceProperty(prototype, name, descriptor) {
+    const original = Object.getOwnPropertyDescriptor(prototype, name);
+    if (original && !original.configurable) return;
+    Object.defineProperty(prototype, name, descriptor);
+    restore.push(() => {
+      if (original) Object.defineProperty(prototype, name, original);
+      else delete prototype[name];
+    });
   }
+  const replaceMethod = (prototype, name, value) => replaceProperty(prototype, name, {configurable: true, writable: true, value});
   replaceMethod(Element.prototype, "requestFullscreen", replacement);
   for (const name of ["webkitRequestFullscreen", "webkitRequestFullScreen"]) {
     if (name in Element.prototype) replaceMethod(Element.prototype, name, replacement);
@@ -237,20 +262,25 @@
   if ("webkitCancelFullScreen" in Document.prototype) replaceMethod(Document.prototype, "webkitCancelFullScreen", exit);
   for (const name of ["fullscreenElement", "webkitFullscreenElement", "webkitCurrentFullScreenElement"]) {
     const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, name);
-    if (descriptor?.get && descriptor.configurable) Object.defineProperty(Document.prototype, name, {
+    if (descriptor?.get) replaceProperty(Document.prototype, name, {
       ...descriptor, get() { return this === document && active ? active.target : descriptor.get.call(this); }
     });
   }
   for (const name of ["webkitIsFullScreen", "webkitFullScreen"]) {
     const descriptor = Object.getOwnPropertyDescriptor(Document.prototype, name);
-    if (descriptor?.get && descriptor.configurable) Object.defineProperty(Document.prototype, name, {
+    if (descriptor?.get) replaceProperty(Document.prototype, name, {
       ...descriptor, get() { return this === document && active ? true : descriptor.get.call(this); }
     });
   }
 
-  window.addEventListener("message", event => {
+  function onMessage(event) {
     const data = event.data;
-    if (event.source !== window || data?.channel !== EXTENSION) return;
+    if (event.source !== window) return;
+    if (BUILD === "dev" && data?.channel === "better-fullscreen:release:extension" && data.action === "bridge-ready") {
+      window.postMessage({channel: "better-fullscreen:release:page", action: "superseded"}, "*");
+    }
+    if (data?.channel !== EXTENSION) return;
+    if (data.action === "bridge-ready") post({action: "claim"});
     if (data.action === "config") enabled = data.enabled === true;
     if (data.action === "reply") {
       const callbacks = pending.get(data.id);
@@ -269,6 +299,19 @@
         signal(frame);
       }
     }
-  });
-  post({action: "ready"});
+  }
+  window[hook] = {build: BUILD, retire() {
+    retired = true;
+    window.removeEventListener("message", onMessage);
+    const error = new DOMException("Fullscreen ownership changed.", "AbortError");
+    for (const {reject} of pending.values()) reject(error);
+    pending.clear();
+    enabled = false;
+    session = null;
+    collapse();
+    for (const undo of restore.reverse()) undo();
+    post({action: "superseded"});
+  }};
+  window.addEventListener("message", onMessage);
+  post({action: "claim"});
 })();

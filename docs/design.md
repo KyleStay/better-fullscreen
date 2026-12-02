@@ -2,7 +2,7 @@
 
 ## Current direction
 
-Build a Chrome extension for macOS that replaces website media fullscreen requests with a media view filling the **current browser viewport**. Keep the tab, browser window, and its dimensions unchanged. Enable replacement across permitted websites by default with a per-site off switch. Leave non-media requests alone.
+Build a desktop Chrome extension that replaces website media fullscreen requests with a media view filling the **current browser viewport**. Keep the tab, browser window, and its dimensions unchanged. Enable replacement across permitted websites by default with a per-site off switch. Leave non-media requests alone.
 
 Priority websites are YouTube, X/Twitter, and Facebook. Aim for broad compatibility across mainstream video websites, verify priority sites first, and report actual coverage. A fixed thirty-site acceptance list is not required.
 
@@ -27,6 +27,7 @@ If viewport setup fails, restore the original layout and attempt native fullscre
 - Native failure preserves the current media view with usable controls.
 - Playback, captions and controls survive mode changes on verified sites.
 - Site overrides, unsupported players, navigation and embedded frame coordination work as documented.
+- Dev takes over the fullscreen hook in open tabs. Production can check for Dev in the same profile and pause its own feature work while Dev is present. Chrome's enablement and synced settings stay untouched. Disable or remove Dev and reload the tabs to return to Production. The release package omits Dev's takeover worker and permissions.
 - Record actual live-site and browser verification separately from simulated tests.
 
 ## Accepted scope

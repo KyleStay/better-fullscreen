@@ -6,7 +6,7 @@ import {readFile} from "node:fs/promises";
 const source = await readFile(new URL("../extension/page.js",import.meta.url),"utf8");
 const settle = () => new Promise(resolve=>setImmediate(resolve));
 
-function setup({enabled=true,media=true,autoReply=true}={}) {
+function setup({enabled=true,media=true,autoReply=true,firstBuild="dev"}={}) {
   let native = null, calls = 0;
   const messages = [], listeners = [], changes = [];
   const shorthands={
@@ -51,7 +51,7 @@ function setup({enabled=true,media=true,autoReply=true}={}) {
   }
   class Element {
     constructor(tag="div"){this.tag=tag;this.style=new Style();this.attributes=new Map();this.children=[];this.isConnected=true;}
-    matches(selector){return selector===this.tag;}
+    matches(selector){return selector===this.tag || (selector.startsWith("[") && this.attributes.has(selector.slice(1,-1)));}
     querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
     querySelectorAll(selector){return this.children.flatMap(child=>[...(child.matches(selector)?[child]:[]),...child.querySelectorAll(selector)]);}
     append(...children){for(const child of children){child.parentElement=this;this.children.push(child);}}
@@ -70,7 +70,7 @@ function setup({enabled=true,media=true,autoReply=true}={}) {
     async exitFullscreen(){native=null;}
     dispatchEvent(event){changes.push({element:this,type:event.type});}
     createElement(tag){return new Element(tag);}
-    querySelector(){return null;}
+    querySelector(selector){return this.documentElement.querySelector(selector);}
   }
   const document=new Document();
   document.documentElement=new Element("html");document.head=new Element("head");document.body=new Element("body");
@@ -82,22 +82,82 @@ function setup({enabled=true,media=true,autoReply=true}={}) {
   const navigator={userActivation:{isActive:true}};
   const window={
     addEventListener(type,fn){if(type==="message")listeners.push(fn);},
+    removeEventListener(type,fn){if(type==="message")listeners.splice(listeners.indexOf(fn),1);},
     postMessage(data){queueMicrotask(()=>{const event={source:window,data};for(const listener of listeners)listener(event);});},
     dispatchEvent(){}
   };
-  const emit=data=>window.postMessage({channel:"better-fullscreen:extension",...data});
+  const emit=(data,build=firstBuild)=>window.postMessage({channel:`better-fullscreen:${build}:extension`,...data});
   window.addEventListener("message",event=>{
-    const data=event.data;if(data.channel!=="better-fullscreen:page")return;messages.push(data);
-    if(data.action==="ready")emit({action:"config",enabled});
+    const data=event.data;
+    const match=/^better-fullscreen:(dev|release):page$/.exec(data.channel);
+    if(!match)return;
+    const [,build]=match;
+    messages.push(data);
+    if(data.action==="claim")emit({action:"config",enabled},build);
     if(!autoReply)return;
-    if(data.action==="enter"){emit({action:"session",session:{token:"test-token"}});emit({action:"reply",id:data.id,ok:true,token:"test-token"});}
-    if(data.action==="exit"){emit({action:"session",session:null});emit({action:"reply",id:data.id,ok:true});}
+    if(data.action==="enter"){emit({action:"session",session:{token:"test-token"}},build);emit({action:"reply",id:data.id,ok:true,token:"test-token"},build);}
+    if(data.action==="exit"){emit({action:"session",session:null},build);emit({action:"reply",id:data.id,ok:true},build);}
   });
   class Observer{observe(){}disconnect(){}}
   const context=vm.createContext({window,document,navigator,Element,Document,crypto,DOMException,Event,MutationObserver:Observer,CSS:{escape:s=>s},console,Map});
-  vm.runInContext(source.replace("  function expand(","  if (typeof declarations === 'function') window.inspectDeclarations = declarations;\n  function expand("),context);
-  return {document,window,target,video,navigator,messages,emit,changes,nativeCalls:()=>calls};
+  const load = build => vm.runInContext(source
+    .replace('const BUILD = "dev";',`const BUILD = "${build}";`)
+    .replace("  function expand(","  if (typeof declarations === 'function') window.inspectDeclarations = declarations;\n  function expand("),context);
+  load(firstBuild);
+  return {document,window,target,video,navigator,messages,emit,changes,load,nativeCalls:()=>calls};
 }
+
+for (const firstBuild of ["dev","release"]) {
+  test(`only the dev hook enters and exits fullscreen when ${firstBuild} loads first`,async()=>{
+    const app=setup({firstBuild});
+    app.load(firstBuild==="dev"?"release":"dev");
+    await settle();
+    await app.target.requestFullscreen();
+    assert.equal(app.document.fullscreenElement,app.target);
+    await app.document.exitFullscreen();
+    const requests=app.messages.filter(data=>["enter","exit"].includes(data.action));
+    assert.deepEqual(requests.map(data=>[data.channel,data.action]),[
+      ["better-fullscreen:dev:page","enter"],["better-fullscreen:dev:page","exit"]
+    ]);
+    assert.equal(app.document.fullscreenElement,null);
+    app.emit({action:"config",enabled:false},"dev");
+    app.emit({action:"config",enabled:true},"release");
+    await settle();
+    await app.target.requestFullscreen();
+    assert.equal(app.nativeCalls(),1);
+    assert.equal(app.messages.filter(data=>data.action==="enter").length,1);
+  });
+}
+
+test("the release hook works independently when the dev build is absent",async()=>{
+  const app=setup({firstBuild:"release"});await settle();await app.target.requestFullscreen();
+  assert.equal(app.nativeCalls(),0);
+  assert.equal(app.messages.find(data=>data.action==="enter").channel,"better-fullscreen:release:page");
+});
+
+test("dev restores an active production view and removes its remaining toolbar",async()=>{
+  const app=setup({firstBuild:"release"});
+  await settle();await app.target.requestFullscreen();
+  const toolbar=app.document.createElement("div");
+  toolbar.setAttribute("data-better-fullscreen-control","");
+  app.document.documentElement.append(toolbar);
+  app.load("dev");
+  assert.equal(app.document.fullscreenElement,null);
+  assert.equal(app.target.getAttribute("data-better-fullscreen-target"),null);
+  assert.equal(toolbar.isConnected,false);
+});
+
+test("Dev takeover aborts a pending Production request without re-entering native fullscreen",async()=>{
+  const app=setup({firstBuild:"release",autoReply:false});await settle();
+  const request=app.target.requestFullscreen();
+  const cancelled=assert.rejects(request,{name:"AbortError"});
+  await settle();
+  app.load("dev");
+  await cancelled;
+  assert.equal(app.nativeCalls(),0);
+  assert.equal(app.document.fullscreenElement,null);
+  assert.equal(app.target.getAttribute("data-better-fullscreen-target"),null);
+});
 
 test("media request fills the viewport, exposes fullscreen state, then restores layout",async()=>{
   const app=setup();await settle();await app.target.requestFullscreen();
@@ -183,6 +243,26 @@ test("Escape restoration arriving before the enter reply does not leave stale fu
   assert.equal(app.target.style.getPropertyValue("position"),"relative");
 });
 
+test("a rejected entry leaves the active embedded player and page layout intact",async()=>{
+  const app=setup({autoReply:false});await settle();
+  const frame=app.document.createElement("iframe");
+  frame.setAttribute("data-better-fullscreen-frame","test-token");
+  app.document.body.append(frame);
+  app.document.querySelector=selector=>selector.startsWith("iframe[")?frame:null;
+  app.emit({action:"session",session:{token:"test-token"}});
+  app.emit({action:"expand-frame",token:"test-token"});
+  await settle();
+  const request=app.target.requestFullscreen();
+  const rejected=assert.rejects(request,{name:"InvalidStateError"});
+  await settle();const enter=app.messages.find(m=>m.action==="enter");
+  assert.equal(app.document.fullscreenElement,frame);
+  app.emit({action:"reply",id:enter.id,ok:false,error:"A different player is already in fullscreen."});
+  await rejected;
+  assert.equal(app.document.fullscreenElement,frame);
+  assert.equal(app.target.getAttribute("data-better-fullscreen-target"),null);
+  assert.equal(app.target.style.getPropertyValue("position"),"relative");
+  assert.equal(app.nativeCalls(),0);
+});
 test("session failure rolls layout back and tries native fullscreen while gesture remains",async()=>{
   const app=setup({autoReply:false});await settle();
   const promise=app.target.requestFullscreen();await settle();const enter=app.messages.find(m=>m.action==="enter");

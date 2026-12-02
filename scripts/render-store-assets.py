@@ -1,4 +1,4 @@
-"""Rasterize the original vector branding; these are promotional images, not screenshots."""
+"""Render the polished-gold icon master and vector promotions; these are promotional images, not screenshots."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -6,7 +6,7 @@ import subprocess
 root = Path(__file__).resolve().parents[1]
 renderer = shutil.which("rsvg-convert")
 if not renderer:
-    raise SystemExit("rsvg-convert is required to regenerate the vector artwork. Existing PNGs can be used directly.")
+    raise SystemExit("rsvg-convert is required to regenerate the branding assets. Existing PNGs can be used directly.")
 assets = root / "store/assets"
 for size in (16, 32, 48, 128):
     subprocess.run([renderer, "-w", str(size), "-h", str(size), "-o", str(root / f"extension/icons/{size}.png"), str(assets / "icon.svg")], check=True)

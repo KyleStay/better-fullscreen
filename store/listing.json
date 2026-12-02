@@ -7,7 +7,7 @@
   "homepageUrl": "https://github.com/KyleStay/better-fullscreen#readme",
   "privacyPolicyUrl": "https://github.com/KyleStay/better-fullscreen/blob/main/PRIVACY.md",
   "price": "Free",
-  "platform": "Chrome on macOS",
+  "platform": "Desktop Chrome 119 or newer",
   "matureContent": false,
   "singlePurpose": "Display a website video player across the current browser viewport, with controls to return to the page or explicitly use native fullscreen.",
   "storageJustification": "Save the user's per-site enable/disable settings locally and maintain temporary per-tab session tokens so top-level pages and embedded video frames can coordinate entering and leaving the media view. No settings are sent to a server or synchronized by the extension.",

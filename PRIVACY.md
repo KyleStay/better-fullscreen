@@ -1,6 +1,6 @@
 # Better Fullscreen privacy policy
 
-Better Fullscreen is a Chrome extension for macOS that expands website video players within the current tab and provides an optional native fullscreen control.
+Better Fullscreen is a desktop Chrome extension that expands website video players within the current tab and provides an optional native fullscreen control.
 
 ## Information used on your device
 
